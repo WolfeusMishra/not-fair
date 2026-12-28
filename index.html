@@ -17,17 +17,22 @@
 </main>
 <script type="module">
 const c=document.querySelector('canvas'),g=c.getContext('2d'),action=document.querySelector('#action'),touch=document.querySelector('#touch');
-const held=new Set(),seen=new Set(),W=1200,G=438,PW=18,PH=24;
+const held=new Set(),seen=new Set(),G=438,PW=18,PH=24,TOTAL=200;let W=1200;
 const levels=[
 {name:'THE FIRST LIE',line:'THE GROUND IS SAFE. PROBABLY.',spikes:[170],pits:[[330,400]],hidden:[{x:590,trigger:550}],blocks:[{x:850,trigger:810}],fakes:[],breaks:[]},
 {name:'TRUST NOTHING',line:'A FLAG CAN BE A TRAP.',spikes:[130],pits:[[310,380]],hidden:[{x:720,trigger:680}],blocks:[],fakes:[550],breaks:[{a:900,b:970,trigger:850}]},
 {name:'LOOK ABOVE',line:'THE SKY IS WATCHING.',spikes:[130,175],pits:[[400,475]],hidden:[{x:920,trigger:880}],blocks:[{x:700,trigger:660}],fakes:[],breaks:[]},
 {name:'THE LAST EXIT',line:'THE EXIT IS NEVER WHERE IT POINTS.',spikes:[150],pits:[[1000,1070]],hidden:[],blocks:[{x:800,trigger:760}],fakes:[590],breaks:[{a:340,b:410,trigger:290}]}];
-let mode='intro',level=0,attempts=0,clock=0,camera=0,p,falling=[],opened=new Set(),cause='',jumpQueued=false;
-function reset(){p={x:32,y:G-PH,vy:0,grounded:true};camera=0;falling=levels[level].blocks.map(b=>({...b,y:310,active:false}));opened=new Set();jumpQueued=false;held.clear();mode='play';action.hidden=true;touch.hidden=false}
+const openingRoutes=[[125,295,545,800],[85,275,500,675,855],[85,365,650,875],[105,305,540,750,960]];
+for(let i=0;i<4;i++){levels[i].width=1200;levels[i].route=openingRoutes[i]}
+function generatedLevel(n){const count=Math.min(9,4+Math.floor((n-1)/35)),pool=n<15?['spike','pit','hidden']:n<30?['spike','pit','hidden','block']:n<45?['spike','pit','hidden','block','fake']:n<65?['spike','pit','hidden','block','fake','break']:['spike','pit','hidden','block','fake','break','double'];const s={width:120+count*240+160,name:'SIMULATION '+String(n).padStart(3,'0'),line:['THE RULES KEEP CHANGING.','EVERY EXIT MUST BE EARNED.','MEMORY IS YOUR ONLY WEAPON.','THE MACHINE IS STILL WATCHING.'][Math.floor((n-1)/25)%4],spikes:[],pits:[],hidden:[],blocks:[],fakes:[],breaks:[],route:[]};for(let j=0;j<count;j++){const base=120+j*240,x=base+55,t=pool[(n*31+j*17+Math.floor(n/7))%pool.length];s.route.push(base);if(t==='spike')s.spikes.push(x);if(t==='double')s.spikes.push(x,x+35);if(t==='pit')s.pits.push([x,x+70]);if(t==='hidden')s.hidden.push({x,trigger:base+15});if(t==='block')s.blocks.push({x,trigger:base+15});if(t==='fake')s.fakes.push(x);if(t==='break')s.breaks.push({a:x,b:x+70,trigger:base+15})}return s}
+for(let n=5;n<=TOTAL;n++)levels.push(generatedLevel(n));
+let saved=0;try{saved=Number(localStorage.getItem('not-fair.level')||0)}catch{};
+let mode='intro',level=Math.min(TOTAL-1,Math.max(0,Math.floor(saved))),attempts=0,clock=0,camera=0,p,falling=[],opened=new Set(),cause='',jumpQueued=false;
+function reset(){W=levels[level].width;p={x:32,y:G-PH,vy:0,grounded:true};camera=0;falling=levels[level].blocks.map(b=>({...b,y:310,active:false}));opened=new Set();jumpQueued=false;held.clear();mode='play';action.hidden=true;touch.hidden=false}
 function fail(reason,id){if(mode!=='play')return;mode='dead';cause=reason;if(id)seen.add(level+':'+id);attempts++;action.textContent='RETRY';action.hidden=false;touch.hidden=true;held.clear()}
-function next(){if(level===levels.length-1){mode='done';action.textContent='STOP SIMULATION';action.hidden=false;touch.hidden=true}else{level++;seen.clear();reset()}}
-action.onclick=()=>{if(mode==='intro'){mode='intro2';action.textContent='CONTINUE'}else if(mode==='done'){mode='stopped';action.hidden=true}else reset()};
+function next(){if(level===TOTAL-1){mode='done';action.textContent='STOP SIMULATION';action.hidden=false;touch.hidden=true}else{level++;try{localStorage.setItem('not-fair.level',String(level))}catch{}seen.clear();reset()}}
+if(level)action.textContent='RESUME LEVEL '+(level+1);action.onclick=()=>{if(mode==='intro'){mode='intro2';action.textContent='CONTINUE'}else if(mode==='done'){mode='stopped';action.textContent='PLAY FROM START';action.hidden=false}else if(mode==='stopped'){level=0;attempts=0;seen.clear();try{localStorage.removeItem('not-fair.level')}catch{}mode='intro';action.textContent='ENTER SIMULATION'}else reset()};
 window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!['a','d','w','arrowleft','arrowright','arrowup',' ','enter','r'].includes(k))return;e.preventDefault();if(k==='enter'&&mode!=='play'){action.click();return}if(k==='r'&&mode==='dead'){reset();return}held.add(k);if(['w','arrowup',' '].includes(k)&&!e.repeat)jumpQueued=true});
 window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
 for(const [id,key] of [['left','arrowleft'],['right','arrowright'],['jump','arrowup']]){const b=document.querySelector('#'+id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(key);if(key==='arrowup')jumpQueued=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held.delete(key)}
@@ -51,7 +56,7 @@ function box(x,y,w,h,color){g.fillStyle=color;g.fillRect(Math.round(x),Math.roun
 function label(t,x,y,size,color='#19364e'){g.fillStyle=color;g.font='bold '+size+'px monospace';g.textAlign='center';g.fillText(t,x,y)}
 function sky(){box(0,0,360,540,'#80cff6');box(0,360,360,180,'#83c663');for(let i=0;i<6;i++){let x=i*100-(camera*.12%100)-40;g.fillStyle=i%2?'#7cacb2':'#a0bcc3';g.beginPath();g.moveTo(x,365);g.lineTo(x+95,245+(i%3)*22);g.lineTo(x+190,365);g.fill()}for(let i=0;i<7;i++){let x=i*80-(camera*.23%80)-30,y=48+i%3*47;box(x,y,50,15,'#fff');box(x+9,y-9,30,15,'#fff');box(x+20,y+9,25,8,'#fff')}}
 function drawSpike(x){g.fillStyle='#d9464d';g.beginPath();g.moveTo(x-13,G);g.lineTo(x,G-23);g.lineTo(x+13,G);g.fill()}
-function draw(){sky();if(mode==='intro'||mode==='intro2'){box(0,0,360,540,'#a4dafa88');box(142,180,72,110,'#526480');box(124,212,108,25,'#526480');box(154,211,11,8,'#f24459');box(194,211,11,8,'#f24459');label('SYSTEM BREACH',180,70,23);label(mode==='intro'?'A MACHINE ENTERED YOUR WORLD':'YOU ARE INSIDE ITS SIMULATION',180,330,13);label('THE WORLD WILL CHANGE UNDER YOU',180,365,12);return}if(mode==='stopped'){label('SIMULATION HALTED',180,220,25);label('YOU FOUND THE EXIT.',180,260,14);return}
+function draw(){sky();if(mode==='intro'||mode==='intro2'){box(0,0,360,540,'#a4dafa88');box(142,180,72,110,'#526480');box(124,212,108,25,'#526480');box(154,211,11,8,'#f24459');box(194,211,11,8,'#f24459');label('SYSTEM BREACH',180,70,23);label(mode==='intro'?'A MACHINE ENTERED YOUR WORLD':'YOU ARE INSIDE ITS SIMULATION',180,330,13);label('200 LEVELS BETWEEN YOU AND FREEDOM',180,365,12);return}if(mode==='stopped'){label('SIMULATION HALTED',180,220,25);label('YOU FOUND THE EXIT.',180,260,14);return}
 const s=levels[level];g.save();g.translate(-camera,0);
 for(let x=0;x<W;x+=28){if(!pitAt(x+14)){box(x,G,28,102,'#8b6542');box(x,G,28,8,'#44a84d');box(x+4,G+22,5,5,'#aa8456')}}
 for(const x of s.spikes)drawSpike(x);
@@ -60,7 +65,7 @@ for(const x of s.fakes){box(x,G-48,4,48,'#72535c');box(x+4,G-48,28,18,'#ee5d64')
 for(let i=0;i<falling.length;i++){const b=falling[i];box(b.x,b.y,30,28,'#596b7a');box(b.x+4,b.y+4,22,4,'#95a7ad')}
 box(W-45,G-58,6,58,'#385984');box(W-39,G-58,32,22,'#ffe16d');label('EXIT',W-22,G-66,11);
 box(p.x,p.y,PW,PH,'#395bd1');box(p.x+3,p.y+3,12,6,'#a9c2fa');box(p.x+13,p.y+10,3,3,'#fff');g.restore();
-box(0,0,360,92,'#ffffffb3');label('LEVEL '+(level+1)+' / 4',72,24,14);label('ATTEMPTS '+attempts,280,24,12);label(s.name,180,48,16);label(s.line,180,71,11);
+box(0,0,360,92,'#ffffffb3');label('LEVEL '+(level+1)+' / '+TOTAL,72,24,14);label('ATTEMPTS '+attempts,280,24,12);label(s.name,180,48,16);label(s.line,180,71,11);
 if(mode==='dead'){box(0,0,360,540,'#15354b99');label('SIMULATION RESET',180,222,22,'#fff');label(cause,180,257,12,'#fff');label('REMEMBER THE TRAP',180,286,12,'#ffe16d')}
 if(mode==='done'){box(0,0,360,540,'#15354b99');label('REAL EXIT FOUND',180,220,23,'#fff');label('STOP THE SIMULATION?',180,258,14,'#fff')}}
 let last=performance.now();function frame(now){const dt=Math.min(.04,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
