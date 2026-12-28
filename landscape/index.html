@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="author" content="Wolfeus LakeHouse">
+<title>Not Fair Wide | Wolfeus LakeHouse</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#142d48;color:#f9fcff;font:700 14px monospace;user-select:none}main{position:relative;width:min(100vw,177.778dvh,1200px);aspect-ratio:16/9;box-shadow:0 0 35px #061827;overflow:hidden}canvas{width:100%;height:100%;display:block;image-rendering:pixelated;touch-action:none}button{font:inherit;cursor:pointer;border:0}#action{position:absolute;left:36%;top:69%;width:28%;padding:3%;background:#ffe36e;color:#24324c;box-shadow:0 5px #c18a45;font-size:clamp(12px,3.6cqw,23px)}#touch{position:absolute;left:0;right:0;bottom:3%;display:flex;justify-content:space-between;padding:0 4%;pointer-events:none}#touch button{pointer-events:auto;width:10%;aspect-ratio:1.3;background:#ffffffb9;color:#183146;border:2px solid #fff;border-radius:12px;font-size:clamp(18px,5cqw,34px);touch-action:none}#touch #jump{margin-left:auto;background:#ffe36ecc}#touch[hidden],#action[hidden]{display:none}footer{position:absolute;top:1%;right:3%;font-size:clamp(8px,2cqw,12px);color:#244d73}
+</style>
+</head>
+<body><main>
+<canvas width="960" height="540" aria-label="Not Fair, a deceptive platform game"></canvas>
+<button id="action">ENTER SIMULATION</button>
+<div id="touch" hidden><button id="left" aria-label="Move left">◀</button><button id="right" aria-label="Move right">▶</button><button id="jump" aria-label="Jump">▲</button></div>
+<footer>WOLFEUS LAKEHOUSE</footer>
+</main>
+<script type="module">
+const c=document.querySelector('canvas'),g=c.getContext('2d'),action=document.querySelector('#action'),touch=document.querySelector('#touch');
+const held=new Set(),seen=new Set(),G=438,PW=18,PH=24,TOTAL=200;let W=1200;
+const levels=[
+{name:'THE FIRST LIE',line:'THE GROUND IS SAFE. PROBABLY.',spikes:[170],pits:[[330,400]],hidden:[{x:590,trigger:550}],blocks:[{x:850,trigger:810}],fakes:[],breaks:[]},
+{name:'TRUST NOTHING',line:'A FLAG CAN BE A TRAP.',spikes:[130],pits:[[310,380]],hidden:[{x:720,trigger:680}],blocks:[],fakes:[550],breaks:[{a:900,b:970,trigger:850}]},
+{name:'LOOK ABOVE',line:'THE SKY IS WATCHING.',spikes:[130,175],pits:[[400,475]],hidden:[{x:920,trigger:880}],blocks:[{x:700,trigger:660}],fakes:[],breaks:[]},
+{name:'THE LAST EXIT',line:'THE EXIT IS NEVER WHERE IT POINTS.',spikes:[150],pits:[[1000,1070]],hidden:[],blocks:[{x:800,trigger:760}],fakes:[590],breaks:[{a:340,b:410,trigger:290}]}];
+const openingRoutes=[[125,295,545,800],[85,275,500,675,855],[85,365,650,875],[105,305,540,750,960]];
+for(let i=0;i<4;i++){levels[i].width=1200;levels[i].route=openingRoutes[i]}
+function generatedLevel(n){const count=Math.min(9,4+Math.floor((n-1)/35)),pool=n<15?['spike','pit','hidden']:n<30?['spike','pit','hidden','block']:n<45?['spike','pit','hidden','block','fake']:n<65?['spike','pit','hidden','block','fake','break']:['spike','pit','hidden','block','fake','break','double'];const s={width:120+count*240+160,name:'SIMULATION '+String(n).padStart(3,'0'),line:['THE RULES KEEP CHANGING.','EVERY EXIT MUST BE EARNED.','MEMORY IS YOUR ONLY WEAPON.','THE MACHINE IS STILL WATCHING.'][Math.floor((n-1)/25)%4],spikes:[],pits:[],hidden:[],blocks:[],fakes:[],breaks:[],route:[]};for(let j=0;j<count;j++){const base=120+j*240,x=base+55,t=pool[(n*31+j*17+Math.floor(n/7))%pool.length];s.route.push(base);if(t==='spike')s.spikes.push(x);if(t==='double')s.spikes.push(x,x+35);if(t==='pit')s.pits.push([x,x+70]);if(t==='hidden')s.hidden.push({x,trigger:base+15});if(t==='block')s.blocks.push({x,trigger:base+15});if(t==='fake')s.fakes.push(x);if(t==='break')s.breaks.push({a:x,b:x+70,trigger:base+15})}return s}
+for(let n=5;n<=TOTAL;n++)levels.push(generatedLevel(n));
+let saved=0;try{saved=Number(localStorage.getItem('not-fair.level')||0)}catch{};
+let mode='intro',level=Math.min(TOTAL-1,Math.max(0,Math.floor(saved))),attempts=0,clock=0,camera=0,p,falling=[],opened=new Set(),cause='',jumpQueued=false;
+function reset(){W=levels[level].width;p={x:32,y:G-PH,vy:0,grounded:true};camera=0;falling=levels[level].blocks.map(b=>({...b,y:310,active:false}));opened=new Set();jumpQueued=false;held.clear();mode='play';action.hidden=true;touch.hidden=false}
+function fail(reason,id){if(mode!=='play')return;mode='dead';cause=reason;if(id)seen.add(level+':'+id);attempts++;action.textContent='RETRY';action.hidden=false;touch.hidden=true;held.clear()}
+function next(){if(level===TOTAL-1){mode='done';action.textContent='STOP SIMULATION';action.hidden=false;touch.hidden=true}else{level++;try{localStorage.setItem('not-fair.level',String(level))}catch{}seen.clear();reset()}}
+if(level)action.textContent='RESUME LEVEL '+(level+1);action.onclick=()=>{if(mode==='intro'){mode='intro2';action.textContent='CONTINUE'}else if(mode==='done'){mode='stopped';action.textContent='PLAY FROM START';action.hidden=false}else if(mode==='stopped'){level=0;attempts=0;seen.clear();try{localStorage.removeItem('not-fair.level')}catch{}mode='intro';action.textContent='ENTER SIMULATION'}else reset()};
+window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!['a','d','w','arrowleft','arrowright','arrowup',' ','enter','r'].includes(k))return;e.preventDefault();if(k==='enter'&&mode!=='play'){action.click();return}if(k==='r'&&mode==='dead'){reset();return}held.add(k);if(['w','arrowup',' '].includes(k)&&!e.repeat)jumpQueued=true});
+window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
+for(const [id,key] of [['left','arrowleft'],['right','arrowright'],['jump','arrowup']]){const b=document.querySelector('#'+id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(key);if(key==='arrowup')jumpQueued=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held.delete(key)}
+function pitAt(x){const s=levels[level];return s.pits.some(([a,b])=>x>a&&x<b)||s.breaks.some((v,i)=>opened.has(i)&&x>v.a&&x<v.b)}
+function overlap(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by}
+function update(dt){if(mode!=='play')return;dt=Math.min(.04,Math.max(0,dt));clock+=dt;const s=levels[level];const dir=(held.has('d')||held.has('arrowright')?1:0)-(held.has('a')||held.has('arrowleft')?1:0);
+p.x=Math.max(0,Math.min(W-PW,p.x+dir*190*dt));
+if(p.grounded&&pitAt(p.x+PW/2))p.grounded=false;
+if(jumpQueued&&p.grounded){p.vy=-460;p.grounded=false}jumpQueued=false;
+const oldBottom=p.y+PH;p.vy+=1080*dt;p.y+=p.vy*dt;
+if(p.vy>=0&&oldBottom<=G+1&&p.y+PH>=G&&!pitAt(p.x+PW/2)){p.y=G-PH;p.vy=0;p.grounded=true}
+if(p.y>540){fail('THE FLOOR WAS A LIE');return}
+for(let i=0;i<s.breaks.length;i++)if(p.x+PW>=s.breaks[i].trigger)opened.add(i);
+for(const x of s.spikes)if(overlap(p.x,p.y,PW,PH,x-13,G-23,26,23)){fail('VISIBLE DOES NOT MEAN SAFE');return}
+for(let i=0;i<s.hidden.length;i++){const h=s.hidden[i],id='hidden'+i;if(p.x+PW>=h.trigger)seen.add(level+':'+id);if(seen.has(level+':'+id)&&overlap(p.x,p.y,PW,PH,h.x-13,G-23,26,23)){fail('THE SPIKES WERE HIDING',id);return}}
+for(let i=0;i<s.blocks.length;i++){const b=falling[i];if(p.x+PW>=b.trigger)b.active=true;if(b.active)b.y=Math.min(G-28,b.y+620*dt);if(b.active&&overlap(p.x,p.y,PW,PH,b.x,b.y,30,28)){fail('WATCH THE SKY','block'+i);return}}
+for(const x of s.fakes)if(overlap(p.x,p.y,PW,PH,x,G-48,22,48)){fail('FALSE EXIT','fake'+x);return}
+if(p.x+PW>=W-45&&p.grounded)next();
+camera=Math.max(0,Math.min(W-960,p.x-240))}
+function box(x,y,w,h,color){g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),w,h)}
+function label(t,x,y,size,color='#19364e'){g.fillStyle=color;g.font='bold '+size+'px monospace';g.textAlign='center';g.fillText(t,x,y)}
+function sky(){box(0,0,960,540,'#80cff6');box(0,360,960,180,'#83c663');for(let i=0;i<12;i++){let x=i*100-(camera*.12%100)-40;g.fillStyle=i%2?'#7cacb2':'#a0bcc3';g.beginPath();g.moveTo(x,365);g.lineTo(x+95,245+(i%3)*22);g.lineTo(x+190,365);g.fill()}for(let i=0;i<15;i++){let x=i*80-(camera*.23%80)-30,y=48+i%3*47;box(x,y,50,15,'#fff');box(x+9,y-9,30,15,'#fff');box(x+20,y+9,25,8,'#fff')}}
+function drawSpike(x){g.fillStyle='#d9464d';g.beginPath();g.moveTo(x-13,G);g.lineTo(x,G-23);g.lineTo(x+13,G);g.fill()}
+function draw(){sky();if(mode==='intro'||mode==='intro2'){box(0,0,960,540,'#a4dafa88');box(442,480,72,110,'#526480');box(424,212,108,25,'#526480');box(454,211,11,8,'#f24459');box(494,211,11,8,'#f24459');label('SYSTEM BREACH',480,70,23);label(mode==='intro'?'A MACHINE ENTERED YOUR WORLD':'YOU ARE INSIDE ITS SIMULATION',480,330,13);label('200 LEVELS BETWEEN YOU AND FREEDOM',480,365,12);return}if(mode==='stopped'){label('SIMULATION HALTED',480,220,25);label('YOU FOUND THE EXIT.',480,260,14);return}
+const s=levels[level];g.save();g.translate(-camera,0);
+for(let x=0;x<W;x+=28){if(!pitAt(x+14)){box(x,G,28,102,'#8b6542');box(x,G,28,8,'#44a84d');box(x+4,G+22,5,5,'#aa8456')}}
+for(const x of s.spikes)drawSpike(x);
+for(let i=0;i<s.hidden.length;i++)if(seen.has(level+':hidden'+i))drawSpike(s.hidden[i].x);
+for(const x of s.fakes){box(x,G-48,4,48,'#72535c');box(x+4,G-48,28,18,'#ee5d64');label('EXIT?',x+18,G-54,10)}
+for(let i=0;i<falling.length;i++){const b=falling[i];box(b.x,b.y,30,28,'#596b7a');box(b.x+4,b.y+4,22,4,'#95a7ad')}
+box(W-45,G-58,6,58,'#385984');box(W-39,G-58,32,22,'#ffe16d');label('EXIT',W-22,G-66,11);
+box(p.x,p.y,PW,PH,'#395bd1');box(p.x+3,p.y+3,12,6,'#a9c2fa');box(p.x+13,p.y+10,3,3,'#fff');g.restore();
+box(0,0,960,92,'#ffffffb3');label('LEVEL '+(level+1)+' / '+TOTAL,120,24,14);label('ATTEMPTS '+attempts,850,24,12);label(s.name,480,48,16);label(s.line,480,71,11);
+if(mode==='dead'){box(0,0,960,540,'#15354b99');label('SIMULATION RESET',480,222,22,'#fff');label(cause,480,257,12,'#fff');label('REMEMBER THE TRAP',480,286,12,'#ffe16d')}
+if(mode==='done'){box(0,0,960,540,'#15354b99');label('REAL EXIT FOUND',480,220,23,'#fff');label('STOP THE SIMULATION?',480,258,14,'#fff')}}
+let last=performance.now();function frame(now){const dt=Math.min(.04,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
